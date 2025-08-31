@@ -1,0 +1,1085 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="ku">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zakat Calculator Bot</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            --dark-gradient: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 50%, #2d2d2d 100%);
+            --glass-bg: rgba(255, 255, 255, 0.08);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-primary: #ffffff;
+            --text-secondary: #b4b4b4;
+            --accent-blue: #00d4ff;
+            --accent-purple: #8b5cf6;
+            --success-green: #10b981;
+            --warning-orange: #f59e0b;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: var(--dark-gradient);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 25% 25%, rgba(0, 212, 255, 0.3) 0%, transparent 50%),
+                radial-gradient(circle at 75% 75%, rgba(139, 92, 246, 0.3) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.2) 0%, transparent 50%);
+            animation: float 15s ease-in-out infinite;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(180deg); }
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background-image: 
+                radial-gradient(2px 2px at 20px 30px, rgba(0, 212, 255, 0.3), transparent),
+                radial-gradient(2px 2px at 40px 70px, rgba(139, 92, 246, 0.3), transparent),
+                radial-gradient(1px 1px at 90px 40px, rgba(245, 158, 11, 0.3), transparent);
+            background-size: 80px 80px;
+            animation: drift 20s linear infinite;
+            pointer-events: none;
+            z-index: -1; 
+        }
+
+        @keyframes drift {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .calculator-container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px);
+            border: 1px solid var(--glass-border);
+            border-radius: 18px;
+            padding: 25px;
+            box-shadow: 
+                0 15px 35px rgba(0, 0, 0, 0.4),
+                0 0 0 1px rgba(255, 255, 255, 0.05),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            max-width: 500px;
+            width: 100%;
+            animation: slideUpGlass 1s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .calculator-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: var(--primary-gradient);
+            opacity: 0.8;
+        }
+
+        @keyframes slideUpGlass {
+            from {
+                opacity: 0;
+                transform: translateY(40px) scale(0.9);
+                filter: blur(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+                filter: blur(0);
+            }
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+            position: relative;
+            padding-bottom: 12px;
+        }
+
+        .header::after {
+            content: '';
+            position: absolute;
+            bottom: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 1px;
+            background: var(--primary-gradient);
+            opacity: 0.6;
+        }
+
+        .header h1 {
+            background: linear-gradient(135deg, #00d4ff, #8b5cf6, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-size: 2.4em;
+            font-weight: 800;
+            margin-bottom: 10px;
+            letter-spacing: -0.03em;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.3);
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            font-size: 0.9em;
+            font-weight: 400;
+            margin-bottom: 8px;
+        }
+
+        #credits {
+            font-size: 11px;
+            color: #666;
+            font-weight: 500;
+            margin-top: 8px;
+            opacity: 0.7;
+        }
+
+        .language-selector {
+            margin-top: 15px;
+            width: 100%;
+            max-width: 220px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .language-selector select {
+            padding: 10px 18px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(8px);
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 16px;
+            width: 100%;
+            opacity: 1;
+            z-index: 10;
+        }
+
+        .language-selector select option {
+            background: #1a1a1a;
+            color: var(--text-primary);
+            font-size: 13px;
+            padding: 6px;
+        }
+
+        .language-selector select:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.2);
+            transform: translateY(-1px);
+        }
+
+        .language-selector select:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .step {
+            margin-bottom: 20px;
+            padding: 20px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .step::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 1px;
+            background: var(--primary-gradient);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 0.4s ease;
+        }
+
+        .step:hover::before {
+            transform: scaleX(1);
+        }
+
+        .step:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.3);
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+
+        .step h3 {
+            color: var(--text-primary);
+            margin-bottom: 15px;
+            font-size: 1.1em;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+        }
+
+        .input-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: var(--text-secondary);
+            font-weight: 500;
+            font-size: 13px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 400;
+            background: var(--glass-bg);
+            backdrop-filter: blur(8px);
+            color: var(--text-primary);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        input::placeholder {
+            color: var(--text-secondary);
+            opacity: 1;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 
+                0 0 0 2px rgba(0, 212, 255, 0.2),
+                0 4px 15px rgba(0, 0, 0, 0.2);
+            transform: translateY(-1px);
+        }
+
+        .currency-toggle {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 14px;
+            padding: 5px;
+            margin-bottom: 15px;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .currency-option {
+            padding: 12px 16px;
+            text-align: center;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            color: var(--text-secondary);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .currency-option::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--primary-gradient);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+            z-index: -1;
+        }
+
+        .currency-option.active {
+            color: var(--text-primary);
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            transform: translateY(-1px);
+        }
+
+        .currency-option.active::before {
+            opacity: 1;
+        }
+
+        .currency-option:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.05);
+            transform: translateY(-1px);
+        }
+
+        .calculate-btn {
+            width: 100%;
+            padding: 14px;
+            background: var(--primary-gradient);
+            color: var(--text-primary);
+            border: none;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            margin-top: 20px;
+            box-shadow: 
+                0 6px 20px rgba(102, 126, 234, 0.4),
+                0 0 0 1px rgba(255, 255, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .calculate-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: var(--secondary-gradient);
+            transition: left 0.6s ease;
+            z-index: -1;
+        }
+
+        .calculate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 
+                0 12px 35px rgba(102, 126, 234, 0.5),
+                0 0 0 1px rgba(255, 255, 255, 0.2);
+        }
+
+        .calculate-btn:hover::before {
+            left: 0;
+        }
+
+        .calculate-btn:active {
+            transform: translateY(-1px);
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 20px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px);
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+            border-radius: 16px;
+            text-align: center;
+            display: none;
+            animation: resultAppear 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .result::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, #00d4ff, #8b5cf6, #f59e0b);
+        }
+
+        @keyframes resultAppear {
+            from { 
+                opacity: 0; 
+                transform: translateY(20px) scale(0.95);
+                filter: blur(4px);
+            }
+            to { 
+                opacity: 1; 
+                transform: translateY(0) scale(1);
+                filter: blur(0);
+            }
+        }
+
+        .result h3 {
+            margin-bottom: 15px;
+            font-size: 1.3em;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .result-details {
+            background: rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        .result-details p {
+            margin-bottom: 10px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .result-details hr {
+            margin: 15px 0;
+            border: none;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .error {
+            color: #ef4444;
+            font-size: 11px;
+            font-weight: 600;
+            margin-top: 6px;
+            display: none;
+            padding: 8px 12px;
+            background: rgba(239, 68, 68, 0.1);
+            border-radius: 8px;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .conversion-info {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(245, 158, 11, 0.1));
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 15px;
+            color: #fbbf24;
+            font-weight: 500;
+            backdrop-filter: blur(8px);
+        }
+
+        .usd-note {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.2), rgba(0, 212, 255, 0.1));
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 12px;
+            padding: 12px;
+            margin-top: 12px;
+            color: var(--accent-blue);
+            font-size: 12px;
+            font-weight: 500;
+            backdrop-filter: blur(8px);
+        }
+
+        .arabic {
+            direction: rtl;
+            text-align: right;
+        }
+
+        .kurdish {
+            direction: ltr;
+            text-align: left;
+        }
+
+        @media (max-width: 768px) {
+            .calculator-container {
+                padding: 12px;
+                margin: 3px;
+                border-radius: 14px;
+                max-width: 360px;
+            }
+
+            .header {
+                margin-bottom: 15px;
+                padding-bottom: 10px;
+            }
+
+            .header h1 {
+                font-size: 1.6em;
+            }
+
+            .header p {
+                font-size: 0.8em;
+            }
+
+            #credits {
+                font-size: 10px;
+            }
+
+            .language-selector {
+                margin-top: 12px;
+                max-width: 100%;
+                padding: 0 6px;
+            }
+
+            .language-selector select {
+                font-size: 12px;
+                padding: 8px 16px;
+                border-radius: 10px;
+                background-size: 14px;
+                background-position: right 8px center;
+            }
+
+            .step {
+                padding: 12px;
+                margin-bottom: 12px;
+                border-radius: 14px;
+            }
+
+            .step h3 {
+                font-size: 1em;
+                margin-bottom: 12px;
+            }
+
+            .input-group {
+                margin-bottom: 12px;
+            }
+
+            label {
+                font-size: 12px;
+                margin-bottom: 5px;
+            }
+
+            input, select {
+                padding: 10px 14px;
+                font-size: 12px;
+                border-radius: 10px;
+            }
+
+            .currency-toggle {
+                grid-template-columns: 1fr;
+                gap: 5px;
+                padding: 4px;
+                border-radius: 12px;
+                margin-bottom: 12px;
+            }
+
+            .currency-option {
+                padding: 10px 14px;
+                font-size: 12px;
+                border-radius: 10px;
+            }
+
+            .calculate-btn {
+                padding: 12px;
+                font-size: 13px;
+                border-radius: 12px;
+                margin-top: 15px;
+            }
+
+            .result {
+                padding: 12px;
+                margin-top: 15px;
+                border-radius: 14px;
+            }
+
+            .result h3 {
+                font-size: 1.2em;
+                margin-bottom: 12px;
+            }
+
+            .result-details {
+                padding: 12px;
+                margin-top: 12px;
+                border-radius: 12px;
+            }
+
+            .result-details p {
+                font-size: 12px;
+                margin-bottom: 8px;
+            }
+
+            .error {
+                font-size: 10px;
+                padding: 6px 10px;
+                border-radius: 8px;
+            }
+
+            .conversion-info {
+                padding: 12px;
+                margin-top: 12px;
+                border-radius: 10px;
+            }
+
+            .usd-note {
+                padding: 10px;
+                margin-top: 10px;
+                font-size: 11px;
+            }
+        }
+
+        input:focus-visible,
+        select:focus-visible,
+        .currency-option:focus-visible,
+        .calculate-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 1px;
+        }
+
+        .calculate-btn.loading {
+            pointer-events: none;
+            opacity: 0.8;
+        }
+
+        .calculate-btn.loading::after {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            margin: auto;
+            border: 2px solid transparent;
+            border-top: 2px solid var(--text-primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        @keyframes spin {
+            0% { transform: translate(-50%, -50%) rotate(0deg); }
+            100% { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        .step:hover,
+        .calculate-btn:hover {
+            box-shadow: 
+                0 0 20px rgba(0, 212, 255, 0.3),
+                0 12px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .result-details p strong {
+            color: var(--text-primary);
+            background: linear-gradient(135deg, #00d4ff, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .header h1 {
+            animation: pulse 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="calculator-container kurdish">
+        <div class="header">
+            <h1 id="mainTitle">💰 هەژماری زەکات</h1>
+            <p id="subtitle">زەکاتەکەت بە وردی هەژمار بکە</p>
+            <p id="credits">This project is made by "بۆتی مەلای زیرەک"</p>
+            <div class="language-selector">
+                <select id="languageSelect" onchange="changeLanguage()">
+                    <option value="ku" selected>🟡🔴🟢 کوردی</option>
+                    <option value="en">🇺🇸 English</option>
+                    <option value="ar">🇮🇶 العربية</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Step 1: Zakat Rate and Threshold Setup -->
+        <div class="step">
+            <h3 id="step1Title">📊 هەنگاوی 1: ڕێژەی زەکات و سنووری کەمە دیاری بکە</h3>
+            <div class="input-group">
+                <label id="zakatRateLabel">بڕی زەکات بۆ هەر ملیۆن دیناری عێراقی:</label>
+                <input type="number" id="zakatRate" value="25000" min="1">
+                <div class="error" id="zakatRateError">تکایە ڕێژەیەکی زەکاتی دروست بنووسە</div>
+            </div>
+            <div class="input-group">
+                <label id="zakatThresholdLabel">کەمترین سامان بۆ زەکات (دیناری عێراقی):</label>
+                <input type="number" id="zakatThreshold" value="2500000" min="0" placeholder="نموونە: 2500000">
+                <div class="error" id="zakatThresholdError">تکایە بڕی سنووری کەمەی دروست بنووسە</div>
+            </div>
+        </div>
+
+        <!-- Step 2: Currency Selection -->
+        <div class="step">
+            <h3 id="step2Title">💱 هەنگاوی 2: دراو هەڵبژێرە</h3>
+            <div class="currency-toggle">
+                <div class="currency-option active" onclick="selectCurrency('iqd')" id="iqdOption">🇮🇶 دیناری عێراقی</div>
+                <div class="currency-option" onclick="selectCurrency('usd')" id="usdOption">🇺🇸 دۆلاری ئەمەریکی</div>
+            </div>
+        </div>
+
+        <!-- Step 3: Exchange Rate (for USD) -->
+        <div class="step hidden" id="exchangeRateStep">
+            <h3 id="step3Title">🔄 هەنگاوی 3: نرخی گۆڕان</h3>
+            <div class="input-group">
+                <label id="exchangeRateLabel">چەند دیناری عێراقی یەکسانە بە 100 دۆلار؟</label>
+                <input type="number" id="exchangeRate" placeholder="نموونە: 140000" min="1">
+                <div class="error" id="exchangeRateError">تکایە نرخی گۆڕانێکی دروست بنووسە</div>
+            </div>
+        </div>
+
+        <!-- Step 4: Amount Entry -->
+        <div class="step">
+            <h3 id="amountStepTitle">💵 هەنگاوی 3: سامانەکەت بنووسە</h3>
+            <div class="input-group">
+                <label id="amountLabel">بڕ بە دیناری عێراقی (IQD):</label>
+                <input type="number" id="amount" placeholder="کۆی سامانەکەت بە دیناری عێراقی بنووسە" min="0" step="0.01">
+                <div class="usd-note hidden" id="usdNote">
+                    💡 <span id="usdNoteText">تێبینی: ئەگەر 53 وەرەقەت هەیە، 5300 بنووسە (53 × 100)</span>
+                </div>
+                <div class="error" id="amountError">تکایە بڕێکی دروست بنووسە</div>
+            </div>
+        </div>
+
+        <button class="calculate-btn" onclick="calculateZakat()" id="calculateBtn">
+            ⚡ زەکات هەژمار بکە
+        </button>
+
+        <div class="result" id="result">
+            <h3 id="resultTitle">🎯 هەژماری زەکاتەکەت</h3>
+            <div id="resultContent" class="result-details"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentCurrency = 'iqd';
+        let currentLanguage = 'ku';
+
+        const translations = {
+            en: {
+                mainTitle: "💰 Zakat Calculator",
+                subtitle: "Calculate your Zakat obligation accurately",
+                step1Title: "📊 Step 1: Set Zakat Rate and Threshold",
+                zakatRateLabel: "Zakat amount per million IQD:",
+                zakatThresholdLabel: "Minimum wealth for Zakat (IQD):",
+                step2Title: "💱 Step 2: Select Currency",
+                iqdOption: "🇮🇶 Iraqi Dinar",
+                usdOption: "🇺🇸 US Dollar",
+                step3Title: "🔄 Step 3: Exchange Rate",
+                exchangeRateLabel: "How many IQD equals 100 USD?",
+                amountStepTitle3: "💵 Step 3: Enter Your Wealth",
+                amountStepTitle4: "💵 Step 4: Enter Your Wealth",
+                amountLabelIQD: "Amount in Iraqi Dinar (IQD):",
+                amountLabelUSD: "Amount in US Dollars (USD):",
+                usdNoteText: "Note: If you have $53, write 5300 (53 × 100)",
+                calculateBtn: "⚡ Calculate Zakat",
+                resultTitle: "🎯 Your Zakat Calculation",
+                placeholderIQD: "Enter your total wealth in IQD",
+                placeholderUSD: "Enter your total wealth in USD",
+                exchangePlaceholder: "e.g., 140000",
+                thresholdPlaceholder: "e.g., 2500000",
+                zakatRateError: "Please enter a valid zakat rate",
+                zakatThresholdError: "Please enter a valid threshold amount",
+                exchangeRateError: "Please enter a valid exchange rate",
+                amountError: "Please enter a valid amount",
+                totalWealth: "Total Wealth:",
+                millions: "Millions:",
+                zakatRate: "Zakat Rate:",
+                zakatThreshold: "Zakat Threshold:",
+                zakatDue: "💰 Zakat Due:",
+                noZakat: "No Zakat due (wealth below threshold)",
+                inUSD: "In USD:",
+                currencyConversion: "Currency Conversion:",
+                rate: "Rate:"
+            },
+            ar: {
+                mainTitle: "💰 حاسبة الزكاة",
+                subtitle: "احسب زكاتك بدقة",
+                step1Title: "📊 الخطوة 1: تحديد معدل الزكاة والحد الأدنى",
+                zakatRateLabel: "مبلغ الزكاة لكل مليون دينار عراقي:",
+                zakatThresholdLabel: "الحد الأدنى للثروة للزكاة (دينار عراقي):",
+                step2Title: "💱 الخطوة 2: اختر العملة",
+                iqdOption: "🇮🇶 الدينار العراقي",
+                usdOption: "🇺🇸 الدولار الأمريكي",
+                step3Title: "🔄 الخطوة 3: سعر الصرف",
+                exchangeRateLabel: "كم دينار عراقي يساوي 100 دولار؟",
+                amountStepTitle3: "💵 الخطوة 3: أدخل ثروتك",
+                amountStepTitle4: "💵 الخطوة 4: أدخل ثروتك",
+                amountLabelIQD: "المبلغ بالدينار العراقي (IQD):",
+                amountLabelUSD: "المبلغ بالدولار الأمريكي (USD):",
+                usdNoteText: "ملاحظة: إذا كان لديك 53 دولار، اكتب 5300 (53 × 100)",
+                calculateBtn: "⚡ احسب الزكاة",
+                resultTitle: "🎯 حساب الزكاة الخاصة بك",
+                placeholderIQD: "أدخل إجمالي ثروتك بالدينار العراقي",
+                placeholderUSD: "أدخل إجمالي ثروتك بالدولار",
+                exchangePlaceholder: "مثال: 140000",
+                thresholdPlaceholder: "مثال: 2500000",
+                zakatRateError: "يرجى إدخال معدل زكاة صحيح",
+                zakatThresholdError: "يرجى إدخال مبلغ حد أدنى صحيح",
+                exchangeRateError: "يرجى إدخال سعر صرف صحيح",
+                amountError: "يرجى إدخال مبلغ صحيح",
+                totalWealth: "إجمالي الثروة:",
+                millions: "الملايين:",
+                zakatRate: "معدل الزكاة:",
+                zakatThreshold: "الحد الأدنى للزكاة:",
+                zakatDue: "💰 الزكاة المستحقة:",
+                noZakat: "لا توجد زكاة مستحقة (الثروة أقل من الحد الأدنى)",
+                inUSD: "بالدولار:",
+                currencyConversion: "تحويل العملة:",
+                rate: "المعدل:"
+            },
+            ku: {
+                mainTitle: "💰 هەژماری زەکات",
+                subtitle: "زەکاتەکەت بە وردی هەژمار بکە",
+                step1Title: "📊 هەنگاوی 1: ڕێژەی زەکات و سنووری کەمە دیاری بکە",
+                zakatRateLabel: "بڕی زەکات بۆ هەر ملیۆن دیناری عێراقی:",
+                zakatThresholdLabel: "کەمترین سامان بۆ زەکات (دیناری عێراقی):",
+                step2Title: "💱 هەنگاوی 2: دراو هەڵبژێرە",
+                iqdOption: "🇮🇶 دیناری عێراقی",
+                usdOption: "🇺🇸 دۆلاری ئەمەریکی",
+                step3Title: "🔄 هەنگاوی 3: نرخی گۆڕان",
+                exchangeRateLabel: "چەند دیناری عێراقی یەکسانە بە 100 دۆلار؟",
+                amountStepTitle3: "💵 هەنگاوی 3: سامانەکەت بنووسە",
+                amountStepTitle4: "💵 هەنگاوی 4: سامانەکەت بنووسە",
+                amountLabelIQD: "بڕ بە دیناری عێراقی (IQD):",
+                amountLabelUSD: "بڕ بە دۆلاری ئەمەریکی (USD):",
+                usdNoteText: "تێبینی: ئەگەر 53 وەرەقەت هەیە، 5300 بنووسە (53 × 100)",
+                calculateBtn: "⚡ زەکات هەژمار بکە",
+                resultTitle: "🎯 هەژماری زەکاتەکەت",
+                placeholderIQD: "کۆی سامانەکەت بە دیناری عێراقی بنووسە",
+                placeholderUSD: "کۆی سامانەکەت بە دۆلار بنووسە",
+                exchangePlaceholder: "نموونە: 140000",
+                thresholdPlaceholder: "نموونە: 2500000",
+                zakatRateError: "تکایە ڕێژەیەکی زەکاتی دروست بنووسە",
+                zakatThresholdError: "تکایە بڕی سنووری کەمەی دروست بنووسە",
+                exchangeRateError: "تکایە نرخی گۆڕانێکی دروست بنووسە",
+                amountError: "تکایە بڕێکی دروست بنووسە",
+                totalWealth: "کۆی سامان:",
+                millions: "ملیۆنەکان:",
+                zakatRate: "ڕێژەی زەکات:",
+                zakatThreshold: "سنووری زەکات:",
+                zakatDue: "💰 زەکاتی پێویست:",
+                noZakat: "هیچ زەکاتێک پێویست نییە (سامان لە سنوور کەمترە)",
+                inUSD: "بە دۆلار:",
+                currencyConversion: "گۆڕینی دراو:",
+                rate: "ڕێژە:"
+            }
+        };
+
+        function changeLanguage() {
+            const languageSelect = document.getElementById('languageSelect');
+            currentLanguage = languageSelect.value;
+
+            document.getElementById('mainTitle').textContent = translations[currentLanguage].mainTitle;
+            document.getElementById('subtitle').textContent = translations[currentLanguage].subtitle;
+            document.getElementById('step1Title').textContent = translations[currentLanguage].step1Title;
+            document.getElementById('zakatRateLabel').textContent = translations[currentLanguage].zakatRateLabel;
+            document.getElementById('zakatThresholdLabel').textContent = translations[currentLanguage].zakatThresholdLabel;
+            document.getElementById('step2Title').textContent = translations[currentLanguage].step2Title;
+            document.getElementById('iqdOption').textContent = translations[currentLanguage].iqdOption;
+            document.getElementById('usdOption').textContent = translations[currentLanguage].usdOption;
+            document.getElementById('step3Title').textContent = translations[currentLanguage].step3Title;
+            document.getElementById('exchangeRateLabel').textContent = translations[currentLanguage].exchangeRateLabel;
+            document.getElementById('amountStepTitle').textContent = currentCurrency === 'iqd' ? translations[currentLanguage].amountStepTitle3 : translations[currentLanguage].amountStepTitle4;
+            document.getElementById('amountLabel').textContent = currentCurrency === 'iqd' ? translations[currentLanguage].amountLabelIQD : translations[currentLanguage].amountLabelUSD;
+            document.getElementById('usdNoteText').textContent = translations[currentLanguage].usdNoteText;
+            document.getElementById('calculateBtn').textContent = translations[currentLanguage].calculateBtn;
+            document.getElementById('resultTitle').textContent = translations[currentLanguage].resultTitle;
+            document.getElementById('amount').placeholder = currentCurrency === 'iqd' ? translations[currentLanguage].placeholderIQD : translations[currentLanguage].placeholderUSD;
+            document.getElementById('exchangeRate').placeholder = translations[currentLanguage].exchangePlaceholder;
+            document.getElementById('zakatThreshold').placeholder = translations[currentLanguage].thresholdPlaceholder;
+            document.getElementById('zakatRateError').textContent = translations[currentLanguage].zakatRateError;
+            document.getElementById('zakatThresholdError').textContent = translations[currentLanguage].zakatThresholdError;
+            document.getElementById('exchangeRateError').textContent = translations[currentLanguage].exchangeRateError;
+            document.getElementById('amountError').textContent = translations[currentLanguage].amountError;
+
+            const calculatorContainer = document.querySelector('.calculator-container');
+            if (currentLanguage === 'ar') {
+                calculatorContainer.classList.add('arabic');
+                calculatorContainer.classList.remove('kurdish');
+            } else if (currentLanguage === 'ku') {
+                calculatorContainer.classList.add('kurdish');
+                calculatorContainer.classList.remove('arabic');
+            } else {
+                calculatorContainer.classList.remove('arabic', 'kurdish');
+            }
+
+            updateCurrencyDependentText();
+        }
+
+        function updateCurrencyDependentText() {
+            document.getElementById('amountStepTitle').textContent = currentCurrency === 'iqd' ? translations[currentLanguage].amountStepTitle3 : translations[currentLanguage].amountStepTitle4;
+            document.getElementById('amountLabel').textContent = currentCurrency === 'iqd' ? translations[currentLanguage].amountLabelIQD : translations[currentLanguage].amountLabelUSD;
+            document.getElementById('amount').placeholder = currentCurrency === 'iqd' ? translations[currentLanguage].placeholderIQD : translations[currentLanguage].placeholderUSD;
+        }
+
+        function selectCurrency(currency) {
+            currentCurrency = currency;
+
+            document.getElementById('iqdOption').classList.toggle('active', currency === 'iqd');
+            document.getElementById('usdOption').classList.toggle('active', currency === 'usd');
+
+            document.getElementById('exchangeRateStep').classList.toggle('hidden', currency === 'iqd');
+            document.getElementById('usdNote').classList.toggle('hidden', currency === 'iqd');
+
+            updateCurrencyDependentText();
+        }
+
+        function calculateZakat() {
+            const zakatRateInput = document.getElementById('zakatRate');
+            const zakatThresholdInput = document.getElementById('zakatThreshold');
+            const exchangeRateInput = document.getElementById('exchangeRate');
+            const amountInput = document.getElementById('amount');
+            const resultDiv = document.getElementById('result');
+            const resultContent = document.getElementById('resultContent');
+
+            const zakatRateError = document.getElementById('zakatRateError');
+            const zakatThresholdError = document.getElementById('zakatThresholdError');
+            const exchangeRateError = document.getElementById('exchangeRateError');
+            const amountError = document.getElementById('amountError');
+
+            zakatRateError.style.display = 'none';
+            zakatThresholdError.style.display = 'none';
+            exchangeRateError.style.display = 'none';
+            amountError.style.display = 'none';
+            resultDiv.style.display = 'none';
+
+            const zakatRate = parseFloat(zakatRateInput.value);
+            const zakatThreshold = parseFloat(zakatThresholdInput.value);
+            const amount = parseFloat(amountInput.value);
+            let exchangeRate = currentCurrency === 'usd' ? parseFloat(exchangeRateInput.value) : null;
+
+            if (isNaN(zakatRate) || zakatRate <= 0) {
+                zakatRateError.style.display = 'block';
+                return;
+            }
+            if (isNaN(zakatThreshold) || zakatThreshold < 0) {
+                zakatThresholdError.style.display = 'block';
+                return;
+            }
+            if (currentCurrency === 'usd' && (isNaN(exchangeRate) || exchangeRate <= 0)) {
+                exchangeRateError.style.display = 'block';
+                return;
+            }
+            if (isNaN(amount) || amount < 0) {
+                amountError.style.display = 'block';
+                return;
+            }
+
+            const calculateBtn = document.getElementById('calculateBtn');
+            calculateBtn.classList.add('loading');
+
+            setTimeout(() => {
+                let totalWealthIQD = amount;
+                if (currentCurrency === 'usd') {
+                    totalWealthIQD = (amount / 100) * exchangeRate;
+                }
+
+                let resultHTML = `
+                    <p><strong>${translations[currentLanguage].totalWealth}</strong> ${totalWealthIQD.toFixed(2)} IQD</p>
+                    <p><strong>${translations[currentLanguage].zakatThreshold}</strong> ${zakatThreshold.toFixed(2)} IQD</p>
+                `;
+
+                if (totalWealthIQD < zakatThreshold) {
+                    resultHTML += `
+                        <hr>
+                        <p><strong>${translations[currentLanguage].noZakat}</strong></p>
+                    `;
+                } else {
+                    const millions = totalWealthIQD / 1000000;
+                    const zakatDue = millions * zakatRate;
+
+                    resultHTML += `
+                        <p><strong>${translations[currentLanguage].millions}</strong> ${millions.toFixed(2)}</p>
+                        <p><strong>${translations[currentLanguage].zakatRate}</strong> ${zakatRate.toFixed(2)} IQD ${translations[currentLanguage].rate}</p>
+                        <hr>
+                        <p><strong>${translations[currentLanguage].zakatDue}</strong> ${zakatDue.toFixed(2)} IQD</p>
+                    `;
+
+                    if (currentCurrency === 'usd') {
+                        const zakatDueUSD = (zakatDue / exchangeRate) * 100;
+                        resultHTML += `
+                            <p><strong>${translations[currentLanguage].inUSD}</strong> ${zakatDueUSD.toFixed(2)} USD</p>
+                            <div class="conversion-info">
+                                <p><strong>${translations[currentLanguage].currencyConversion}</strong></p>
+                                <p>${translations[currentLanguage].rate} ${exchangeRate.toFixed(2)} IQD = 100 USD</p>
+                            </div>
+                        `;
+                    }
+                }
+
+                resultContent.innerHTML = resultHTML;
+                resultDiv.style.display = 'block';
+
+                calculateBtn.classList.remove('loading');
+            }, 500);
+        }
+
+        // Initialize with Kurdish language
+        window.onload = function() {
+            changeLanguage();
+        };
+    </script>
+</body>
+</html>
